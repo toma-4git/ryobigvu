@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Asteroid Dodger</title>
+  <style>
+    body {
+      margin: 0;
+      background-color: #111;
+      color: #fff;
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      height: 100vh;
+      overflow: hidden;
+    }
+    canvas {
+      background-color: #000;
+      border: 2px solid #00ffcc;
+      box-shadow: 0 0 20px rgba(0, 255, 204, 0.2);
+    }
+    #ui {
+      margin-bottom: 10px;
+      font-size: 1.2rem;
+      display: flex;
+      gap: 30px;
+    }
+    p {
+      color: #888;
+      font-size: 0.9rem;
+      margin-top: 10px;
+    }
+  </style>
+</head>
+<body>
+
+  <div id="ui">
+    <div>Score: <span id="score">0</span></div>
+    <div>High Score: <span id="highScore">0</span></div>
+  </div>
+  <canvas id="gameCanvas" width="400" height="600"></canvas>
+  <p>Use <strong>Left / Right Arrows</strong> (or A / D) to move. Press <strong>Space</strong> to restart.</p>
+
+  <script>
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    const scoreEl = document.getElementById('score');
+    const highScoreEl = document.getElementById('highScore');
+
+    let score = 0;
+    let highScore = 0;
+    let gameOver = false;
+    let animationId;
+
+    // Player setup
+    const player = {
+      x: canvas.width / 2 - 15,
+      y: canvas.height - 50,
+      width: 30,
+      height: 30,
+      speed: 6,
+      dx: 0
+    };
+
+    // Obstacles array
+    let asteroids = [];
+    let spawnRate = 40; // Lower is faster
+    let frameCount = 0;
+
+    // Controls
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') player.dx = -player.speed;
+      if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') player.dx = player.speed;
+      if (e.code === 'Space' && gameOver) resetGame();
+    });
+
+    document.addEventListener('keyup', (e) => {
+      if (
+        e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A' ||
+        e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D'
+      ) {
+        player.dx = 0;
+      }
+    });
+
+    function spawnAsteroid() {
+      const size = Math.random() * 30 + 20;
+      const x = Math.random() * (canvas.width - size);
+      const speed = Math.random() * 3 + 3 + (score * 0.05); // Gets faster as score increases
+      asteroids.push({ x, y: -size, size, speed });
+    }
+
+    function update() {
+      if (gameOver) return;
+
+      // Move player
+      player.x += player.dx;
+      if (player.x < 0) player.x = 0;
+      if (player.x + player.width > canvas.width) player.x = canvas.width - player.width;
+
+      // Spawn asteroids
+      frameCount++;
+      if (frameCount % spawnRate === 0) {
+        spawnAsteroid();
+        if (spawnRate > 15 && frameCount % 300 === 0) spawnRate--; // Increase difficulty
+      }
+
+      // Move asteroids & check collisions
+      for (let i = asteroids.length - 1; i >= 0; i--) {
+        let a = asteroids[i];
+        a.y += a.speed;
+
+        // Collision detection (AABB)
+        if (
+          player.x < a.x + a.size &&
+          player.x + player.width > a.x &&
+          player.y < a.y + a.size &&
+          player.y + player.height > a.y
+        ) {
+          endGame();
+        }
+
+        // Remove off-screen asteroids and add score
+        if (a.y > canvas.height) {
+          asteroids.splice(i, 1);
+          score++;
+          scoreEl.textContent = score;
+        }
+      }
+    }
+
+    function draw() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      // Draw Player (Triangle ship)
+      ctx.fillStyle = '#00ffcc';
+      ctx.beginPath();
+      ctx.moveTo(player.x + player.width / 2, player.y);
+      ctx.lineTo(player.x, player.y + player.height);
+      ctx.lineTo(player.x + player.width, player.y + player.height);
+      ctx.closePath();
+      ctx.fill();
+
+      // Draw Asteroids
+      ctx.fillStyle = '#ff4444';
+      asteroids.forEach(a => {
+        ctx.fillRect(a.x, a.y, a.size, a.size);
+      });
+
+      // Game Over overlay
+      if (gameOver) {
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.75)';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        
+        ctx.fillStyle = '#fff';
+        ctx.font = 'bold 36px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('GAME OVER', canvas.width / 2, canvas.height / 2 - 20);
+        
+        ctx.font = '18px sans-serif';
+        ctx.fillStyle = '#00ffcc';
+        ctx.fillText('Press SPACE to play again', canvas.width / 2, canvas.height / 2 + 20);
+      }
+    }
+
+    function loop() {
+      update();
+      draw();
+      if (!gameOver) {
+        animationId = requestAnimationFrame(loop);
+      }
+    }
+
+    function endGame() {
+      gameOver = true;
+      if (score > highScore) {
+        highScore = score;
+        highScoreEl.textContent = highScore;
+      }
+      draw(); // Draw final game over frame
+    }
+
+    function resetGame() {
+      score = 0;
+      scoreEl.textContent = score;
+      asteroids = [];
+      spawnRate = 40;
+      frameCount = 0;
+      player.x = canvas.width / 2 - 15;
+      gameOver = false;
+      loop();
+    }
+
+    // Start game
+    loop();
+  </script>
+</body>
+</html>
